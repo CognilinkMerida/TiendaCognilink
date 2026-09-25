@@ -1,0 +1,22 @@
+version: '3.8'
+
+services:
+  frontend:
+    build:
+      context: ./cognilink-shop
+      dockerfile: Dockerfile
+    container_name: cognilink_frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      # Monta el código local dentro del contenedor para ver cambios en tiempo real
+      - ./cognilink-shop:/app
+      # Evita que el volumen local sobrescriba la carpeta node_modules del contenedor
+      - /app/node_modules
+    env_file:
+      - .env
+    environment:
+      # Necesario a veces para que el hot-reload de Vite funcione correctamente en Docker (Windows)
+      - CHOKIDAR_USEPOLLING=true
+      - WATCHPACK_POLLING=true
+    restart: unless-stopped
