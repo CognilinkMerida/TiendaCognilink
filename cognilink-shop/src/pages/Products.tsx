@@ -262,8 +262,8 @@ export default function Products() {
           sx={{
             display: { xs: 'none', md: 'block' },
             position: 'sticky',
-            top: 96,
-            maxHeight: 'calc(100vh - 116px)',
+            top: 126,
+            maxHeight: 'calc(100vh - 146px)',
             overflowY: 'auto',
             bgcolor: '#fff',
             border: '1px solid rgba(11,27,61,0.06)',

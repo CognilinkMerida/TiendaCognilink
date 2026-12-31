@@ -498,7 +498,7 @@ export default function Cart() {
             borderRadius: 4,
             border: '1px solid rgba(11,27,61,0.08)',
             position: { lg: 'sticky' },
-            top: { lg: 100 },
+            top: { lg: 126 },
             bgcolor: '#fff',
             boxShadow: '0 20px 50px -24px rgba(11,27,61,0.18)',
           }}
@@ -543,6 +543,28 @@ export default function Cart() {
               </Typography>
             </Stack>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <Typography color="text.secondary" sx={{ fontWeight: 600 }}>
+                Envío nacional
+              </Typography>
+              {confirmedSubtotal >= 20 ? (
+                <Chip
+                  label="GRATIS (+$20)"
+                  size="small"
+                  sx={{
+                    bgcolor: 'rgba(0,178,169,0.12)',
+                    color: 'secondary.dark',
+                    fontWeight: 800,
+                    fontSize: '0.68rem',
+                    height: 22,
+                  }}
+                />
+              ) : (
+                <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                  Gratis desde $20 USD
+                </Typography>
+              )}
+            </Stack>
+            <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
               <Typography variant="h6" sx={{ fontWeight: 800 }}>
                 Total orden
               </Typography>
@@ -555,6 +577,16 @@ export default function Cart() {
               </Typography>
             </Stack>
           </Stack>
+
+          {confirmedSubtotal >= 20 ? (
+            <Alert severity="success" sx={{ mb: 2, borderRadius: 2.5, fontSize: '0.82rem' }}>
+              ¡Tu orden califica para envío gratis (compras desde $20 USD)!
+            </Alert>
+          ) : confirmedSubtotal > 0 ? (
+            <Alert severity="info" sx={{ mb: 2, borderRadius: 2.5, fontSize: '0.82rem' }}>
+              Agrega ${(20 - confirmedSubtotal).toFixed(2)} USD más para obtener envío gratis (a partir de $20 USD).
+            </Alert>
+          ) : null}
 
           {!hasStoreWhatsApp && (
             <Alert severity="info" sx={{ mb: 2, borderRadius: 2.5, fontSize: '0.82rem' }}>
@@ -609,7 +641,7 @@ export default function Cart() {
       >
         {[
           { icon: <WhatsAppIcon />, title: 'Atención directa', desc: 'Confirmamos stock y pago al instante' },
-          { icon: <LocalShippingIcon />, title: 'Envíos Zoom / MRW', desc: 'Entregas personales o nacionales' },
+          { icon: <LocalShippingIcon />, title: 'Envíos gratis desde $20', desc: 'Envío sin costo desde $20 USD o entregas personales' },
           { icon: <VerifiedIcon />, title: 'Equipos verificados', desc: 'Hardware probado y garantizado' },
           { icon: <SupportAgentIcon />, title: 'Asesoría técnica', desc: 'Resolvemos dudas antes de pagar' },
         ].map((p) => (

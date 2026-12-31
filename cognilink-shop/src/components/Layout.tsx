@@ -15,6 +15,7 @@ import InstagramIcon from '@mui/icons-material/Instagram';
 import TwitterIcon from '@mui/icons-material/Twitter';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
+import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import logoLetras from '../assets/cognilink-logo-full.jpeg';
 import { useShop } from '../store/ShopContext';
 
@@ -230,6 +231,37 @@ export default function Layout() {
           boxShadow: '0 4px 24px rgba(11,27,61,0.035)',
         }}
       >
+        {/* Barra superior de envío gratis */}
+        <Box
+          sx={{
+            bgcolor: '#0B1B3D',
+            color: '#fff',
+            py: 0.7,
+            px: 2,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 1,
+            borderBottom: '1px solid rgba(0,178,169,0.35)',
+          }}
+        >
+          <LocalShippingIcon sx={{ fontSize: 16, color: '#2DD4CB' }} />
+          <Typography
+            variant="caption"
+            sx={{
+              fontWeight: 700,
+              letterSpacing: '0.02em',
+              fontSize: { xs: '0.75rem', sm: '0.8rem' },
+              textAlign: 'center',
+            }}
+          >
+            Envíos gratis en compras a partir de{' '}
+            <Box component="span" sx={{ color: '#2DD4CB', fontWeight: 800 }}>
+              $20 USD
+            </Box>
+          </Typography>
+        </Box>
+
         <Toolbar sx={{ px: { xs: 2, md: 4 }, py: 1.2, minHeight: { xs: 68, md: 76 } }}>
           <IconButton
             color="primary"
@@ -457,7 +489,7 @@ export default function Layout() {
                   fontSize: '0.9rem',
                 }}
               >
-                Innovación electrónica conectada. Hardware de última generación con garantía oficial y envíos a todo el país.
+                Innovación electrónica conectada. Hardware de última generación con garantía oficial y envíos gratis a partir de $20 USD.
               </Typography>
 
               <Stack direction="row" spacing={1.2}>

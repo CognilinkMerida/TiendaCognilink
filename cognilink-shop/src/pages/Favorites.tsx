@@ -468,7 +468,7 @@ export default function Favorites() {
       {/* Perks inferiores */}
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={3} sx={{ justifyContent: 'space-around', mt: 6, pt: 4, borderTop: '1px solid rgba(11,27,61,0.08)' }}>
         {[
-          { icon: <LocalShippingIcon />, title: 'Envío gratis', desc: 'En compras +$99' },
+          { icon: <LocalShippingIcon />, title: 'Envío gratis', desc: 'En compras desde $20 USD' },
           { icon: <VerifiedIcon />, title: 'Garantía oficial', desc: '12 meses de cobertura' },
           { icon: <LockIcon />, title: 'Pago seguro', desc: 'Encriptación SSL' },
         ].map((p) => (

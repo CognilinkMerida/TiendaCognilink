@@ -88,6 +88,10 @@ export function buildOrderTicket(input: OrderTicketInput): string {
     lines.push('*Total:* Por confirmar con asesor');
   }
 
+  if (pricedTotal >= 20) {
+    lines.push('*Envio:* Aplica para envio gratis (compra desde $20 USD)');
+  }
+
   if (input.notes?.trim()) {
     lines.push(`*Notas:* ${input.notes.trim()}`);
   }
