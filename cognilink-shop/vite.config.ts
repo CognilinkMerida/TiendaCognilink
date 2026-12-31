@@ -11,7 +11,7 @@ export default defineConfig(({ command, mode }) => {
     throw new Error('La clave de Supabase del frontend no puede ser secreta. Usa VITE_SUPABASE_PUBLISHABLE_KEY.');
   }
 
-  const base = process.env.VITE_BASE_PATH ?? (command === 'build' ? '/Tienda_Oficina/' : '/');
+  const base = process.env.VITE_BASE_PATH ?? (command === 'build' ? '/Cognilink/' : '/');
 
   return {
     base,
