@@ -12,13 +12,14 @@ import {
 } from '@mui/material';
 import { Link } from 'react-router-dom';
 import CloseIcon from '@mui/icons-material/Close';
-import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import StarIcon from '@mui/icons-material/Star';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import { useShop } from '../store/ShopContext';
 import type { Product } from '../store/ShopContext';
+import { formatBs, formatUsd, formatUsdAsBs } from '../lib/bcv';
+import AddToCartButton from './AddToCartButton';
 
 interface Props {
   product: Product | null;
@@ -26,13 +27,11 @@ interface Props {
 }
 
 export default function ProductDetailDialog({ product, onClose }: Props) {
-  const { addToCart, toggleFavorite, favorites, cart } = useShop();
+  const { toggleFavorite, favorites, cart, bcvRate } = useShop();
 
   if (!product) return null;
 
   const isFav = favorites.includes(product.id);
-  const outOfStock = product.stock != null && product.stock <= 0;
-  const inCartQty = cart.find((entry) => entry.productId === product.id)?.qty ?? 0;
 
   return (
     <Dialog
@@ -131,11 +130,11 @@ export default function ProductDetailDialog({ product, onClose }: Props) {
               {product.name}
             </Typography>
 
-            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'baseline', mb: 2 }}>
+            <Stack direction="row" spacing={1.5} sx={{ alignItems: 'baseline', mb: 0.8 }}>
               <Typography variant="h4" color="primary.main" sx={{ fontWeight: 800 }}>
                 {product.price == null
                   ? 'Precio por confirmar'
-                  : `$${product.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`}
+                  : `${formatUsd(product.price)} USD`}
               </Typography>
               {product.oldPrice != null && product.price != null && (
                 <Typography
@@ -147,6 +146,15 @@ export default function ProductDetailDialog({ product, onClose }: Props) {
                 </Typography>
               )}
             </Stack>
+
+            <Typography
+              variant="body2"
+              sx={{ color: 'secondary.dark', fontWeight: 700, mb: 2 }}
+            >
+              {product.price != null && bcvRate
+                ? `Equivalente: ${formatUsdAsBs(product.price, bcvRate.valor)} · Precios siempre a tasa BCV (${formatBs(bcvRate.valor)})`
+                : 'Precios siempre calculados a la tasa oficial BCV.'}
+            </Typography>
 
             <Divider sx={{ my: 2 }} />
 
@@ -191,20 +199,14 @@ export default function ProductDetailDialog({ product, onClose }: Props) {
             Ver orden ({cart.reduce((s, e) => s + e.qty, 0)})
           </Button>
         )}
-        <Button
-          variant="contained"
-          color="secondary"
-          startIcon={<AddShoppingCartIcon />}
-          disabled={outOfStock}
-          onClick={() => addToCart(product.id)}
-          sx={{ borderRadius: 2.5, fontWeight: 800, px: 3 }}
-        >
-          {outOfStock
-            ? 'Agotado'
-            : inCartQty > 0
-              ? `Agregar otro (${inCartQty} en orden)`
-              : 'Agregar a la orden'}
-        </Button>
+        <AddToCartButton
+          product={product}
+          fullWidth={false}
+          size="medium"
+          idleLabel="Agregar a la orden"
+          inCartLabel={(qty) => `Agregar otro (${qty} en orden)`}
+          sx={{ borderRadius: 2.5, px: 3 }}
+        />
       </DialogActions>
     </Dialog>
   );

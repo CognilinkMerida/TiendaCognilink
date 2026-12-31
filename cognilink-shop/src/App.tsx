@@ -7,6 +7,7 @@ import Cart from './pages/Cart';
 import Favorites from './pages/Favorites';
 import { ShopProvider } from './store/ShopContext';
 import Admin from './pages/Admin';
+import Support from './pages/Support';
 
 const theme = createTheme({
   palette: {
@@ -58,7 +59,7 @@ const theme = createTheme({
             '&:hover': {
               background: 'linear-gradient(135deg, #0B1B3D 0%, #00B2A9 100%)',
               boxShadow: '0 14px 28px -10px rgba(0, 178, 169, 0.6)',
-              transform: 'translateY(-1px)',
+              '@media (hover: hover)': { transform: 'translateY(-1px)' },
             },
             '&.Mui-disabled': {
               background: 'rgba(11, 27, 61, 0.08)',
@@ -75,7 +76,7 @@ const theme = createTheme({
             '&:hover': {
               background: 'linear-gradient(135deg, #008B84 0%, #00B2A9 100%)',
               boxShadow: '0 14px 28px -10px rgba(0, 178, 169, 0.75)',
-              transform: 'translateY(-1px)',
+              '@media (hover: hover)': { transform: 'translateY(-1px)' },
             },
             '&.Mui-disabled': {
               background: 'rgba(11, 27, 61, 0.08)',
@@ -99,7 +100,7 @@ const theme = createTheme({
         root: {
           borderRadius: 18,
           border: '1px solid rgba(11,27,61,0.06)',
-          transition: 'all 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
+          transition: 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, border-color 0.25s ease',
           overflow: 'hidden',
         },
       },
@@ -120,6 +121,7 @@ export default function App() {
               <Route path="productos" element={<Products />} />
               <Route path="carrito" element={<Cart />} />
               <Route path="favoritos" element={<Favorites />} />
+              <Route path="soporte" element={<Support />} />
               <Route path="admin" element={<Admin />} />
             </Route>
           </Routes>

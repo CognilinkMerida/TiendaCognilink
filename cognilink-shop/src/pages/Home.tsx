@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Typography, Box, Button, Paper, Card, CardContent, CardMedia,
@@ -6,9 +6,9 @@ import {
 } from '@mui/material';
 import { Link } from 'react-router-dom';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
+import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
-import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart';
 import ArrowForwardIosIcon from '@mui/icons-material/ArrowForwardIos';
 import ArrowBackIosNewIcon from '@mui/icons-material/ArrowBackIosNew';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
@@ -21,9 +21,12 @@ import FavoriteIcon from '@mui/icons-material/Favorite';
 import AutoAwesomeIcon from '@mui/icons-material/AutoAwesome';
 import { useShop } from '../store/ShopContext';
 import type { Product } from '../store/ShopContext';
+import { formatBs, formatUsd, formatUsdAsBs } from '../lib/bcv';
 import ProductDetailDialog from '../components/ProductDetailDialog';
+import AddToCartButton from '../components/AddToCartButton';
+import CourierLogos from '../components/CourierLogos';
 
-const HERO_BADGES = ['Envío gratis desde $20', 'Equipos verificados', 'Soporte 24/7'];
+const HERO_BADGES = ['Precios a tasa BCV', 'Envío gratis desde $20', 'Zoom · Tealca · MRW'];
 
 /* ═══════════════════ HERO ═══════════════════ */
 const HeroCarousel = ({
@@ -33,8 +36,19 @@ const HeroCarousel = ({
   products: Product[];
   onSelectProduct: (product: Product) => void;
 }) => {
+  const { bcvRate } = useShop();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollingTargetRef = useRef<number | null>(null);
+  const scrollReleaseTimerRef = useRef<number | null>(null);
   const [active, setActive] = useState(0);
+
+  useEffect(() => {
+    return () => {
+      if (scrollReleaseTimerRef.current !== null) {
+        window.clearTimeout(scrollReleaseTimerRef.current);
+      }
+    };
+  }, []);
 
   if (products.length === 0) {
     return (
@@ -52,13 +66,30 @@ const HeroCarousel = ({
   const scrollTo = (idx: number) => {
     if (!scrollRef.current) return;
     const i = (idx + products.length) % products.length;
+    scrollingTargetRef.current = i;
+    if (scrollReleaseTimerRef.current !== null) {
+      window.clearTimeout(scrollReleaseTimerRef.current);
+    }
+    scrollReleaseTimerRef.current = window.setTimeout(() => {
+      scrollingTargetRef.current = null;
+      scrollReleaseTimerRef.current = null;
+    }, 550);
     scrollRef.current.scrollTo({ left: i * scrollRef.current.clientWidth, behavior: 'smooth' });
     setActive(i);
   };
 
   const handleScroll = () => {
     if (!scrollRef.current || scrollRef.current.clientWidth === 0) return;
-    setActive(Math.round(scrollRef.current.scrollLeft / scrollRef.current.clientWidth));
+    const nearest = Math.round(scrollRef.current.scrollLeft / scrollRef.current.clientWidth);
+    if (scrollingTargetRef.current !== null) {
+      const targetLeft = scrollingTargetRef.current * scrollRef.current.clientWidth;
+      if (Math.abs(scrollRef.current.scrollLeft - targetLeft) <= 2) {
+        scrollingTargetRef.current = null;
+      } else {
+        return;
+      }
+    }
+    setActive(nearest);
   };
 
   return (
@@ -124,6 +155,7 @@ const HeroCarousel = ({
       >
         {products.map((p) => (
           <Box key={p.id} sx={{
+            flex: '0 0 100%',
             minWidth: '100%',
             scrollSnapAlign: 'start',
             position: 'relative',
@@ -171,9 +203,16 @@ const HeroCarousel = ({
                 spacing={3}
                 sx={{ alignItems: 'center', mb: 3.5, flexWrap: 'wrap' }}
               >
-                <Typography sx={{ color: '#2DD4CB', fontWeight: 800, fontSize: { xs: '1.35rem', md: '1.75rem' } }}>
-                  {p.price == null ? 'Consultar precio' : `$${p.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} USD`}
-                </Typography>
+                <Box>
+                  <Typography sx={{ color: '#2DD4CB', fontWeight: 800, fontSize: { xs: '1.35rem', md: '1.75rem' }, lineHeight: 1.15 }}>
+                    {p.price == null ? 'Consultar precio' : `${formatUsd(p.price)} USD`}
+                  </Typography>
+                  {p.price != null && bcvRate && (
+                    <Typography sx={{ color: 'rgba(255,255,255,0.78)', fontSize: '0.82rem', fontWeight: 700, mt: 0.3 }}>
+                      ≈ {formatUsdAsBs(p.price, bcvRate.valor)} a tasa BCV ({formatBs(bcvRate.valor)})
+                    </Typography>
+                  )}
+                </Box>
                 <Stack direction="row" spacing={1.5} sx={{ display: { xs: 'none', sm: 'flex' } }}>
                   {HERO_BADGES.map((b) => (
                     <Typography key={b} sx={{ color: 'rgba(255,255,255,0.58)', fontSize: '0.8rem', fontWeight: 600, letterSpacing: '0.03em' }}>
@@ -289,7 +328,7 @@ const ProductGrid = ({
   color?: string;
   onSelectProduct: (product: Product) => void;
 }) => {
-  const { addToCart, toggleFavorite, favorites, cart } = useShop();
+  const { toggleFavorite, favorites, bcvRate } = useShop();
   if (products.length === 0) return null;
   return (
     <Box sx={{ mt: { xs: 6, md: 9 }, mb: 2 }}>
@@ -334,8 +373,6 @@ const ProductGrid = ({
       >
         {products.map((p) => {
           const isFav = favorites.includes(p.id);
-          const inCartQty = cart.find((entry) => entry.productId === p.id)?.qty ?? 0;
-          const outOfStock = p.stock != null && p.stock <= 0;
           return (
             <Card
               key={p.id}
@@ -349,15 +386,17 @@ const ProductGrid = ({
                   '0 10px 24px -12px rgba(11,27,61,0.18), ' +
                   '0 4px 10px -4px rgba(11,27,61,0.08), ' +
                   '0 1px 2px rgba(11,27,61,0.06)',
-                transition: 'all 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
-                '&:hover': {
-                  transform: 'translateY(-6px)',
-                  boxShadow:
-                    '0 32px 60px -22px rgba(11,27,61,0.32), ' +
-                    '0 10px 24px -8px rgba(0,178,169,0.22)',
-                  borderColor: 'rgba(0,178,169,0.4)',
-                  '& .product-actions': { opacity: 1, transform: 'translateX(0)' },
-                  '& .product-image': { transform: 'scale(1.05)' },
+                transition: 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, border-color 0.25s ease',
+                '@media (hover: hover)': {
+                  '&:hover': {
+                    transform: 'translateY(-6px)',
+                    boxShadow:
+                      '0 32px 60px -22px rgba(11,27,61,0.32), ' +
+                      '0 10px 24px -8px rgba(0,178,169,0.22)',
+                    borderColor: 'rgba(0,178,169,0.4)',
+                    '& .product-actions': { opacity: 1, transform: 'translateX(0)' },
+                    '& .product-image': { transform: 'scale(1.05)' },
+                  },
                 },
               }}
             >
@@ -381,7 +420,8 @@ const ProductGrid = ({
                 <Stack spacing={1} className="product-actions" sx={{
                   position: 'absolute', top: 12, right: 12, zIndex: 2,
                   opacity: isFav ? 1 : 0, transform: isFav ? 'translateX(0)' : 'translateX(8px)',
-                  transition: 'all 0.3s ease',
+                  transition: 'opacity 0.25s ease, transform 0.25s ease',
+                  '@media (hover: none)': { opacity: 1, transform: 'translateX(0)' },
                 }}>
                   <IconButton
                     aria-label={isFav ? 'Quitar de favoritos' : 'Añadir a favoritos'}
@@ -407,7 +447,7 @@ const ProductGrid = ({
                   height="210"
                   image={p.image}
                   alt={p.name}
-                  sx={{ objectFit: 'contain', transition: 'transform 0.45s ease' }}
+                  sx={{ objectFit: 'contain', transition: 'transform 0.4s ease' }}
                 />
               </Box>
 
@@ -446,7 +486,7 @@ const ProductGrid = ({
                 </Typography>
                 <Stack direction="row" spacing={1.5} sx={{ alignItems: 'baseline' }}>
                   <Typography variant="h6" color="primary.main" sx={{ fontWeight: 800, fontSize: '1.1rem' }}>
-                    {p.price == null ? 'Precio por confirmar' : `$${p.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    {p.price == null ? 'Precio por confirmar' : formatUsd(p.price)}
                   </Typography>
                   {p.oldPrice && p.price != null && (
                     <Typography variant="body2" color="text.secondary" sx={{ textDecoration: 'line-through', fontWeight: 600 }}>
@@ -454,31 +494,21 @@ const ProductGrid = ({
                     </Typography>
                   )}
                 </Stack>
+                <Typography variant="caption" sx={{ display: 'block', mt: 0.35, color: 'secondary.dark', fontWeight: 700 }}>
+                  {p.price != null && bcvRate ? `≈ ${formatUsdAsBs(p.price, bcvRate.valor)}` : 'Precios a tasa BCV'}
+                </Typography>
               </CardContent>
 
               <CardActions sx={{ p: 2, pt: 0, gap: 1 }}>
                 <Button
-                  fullWidth
                   variant="outlined"
                   size="small"
                   onClick={() => onSelectProduct(p)}
-                  sx={{ py: 1 }}
+                  sx={{ px: 1.5, py: 1, fontWeight: 700, borderRadius: 2.2, flexShrink: 0, whiteSpace: 'nowrap' }}
                 >
-                  Ver detalle
+                  Detalle
                 </Button>
-                <IconButton
-                  aria-label="Agregar a la orden"
-                  onClick={() => addToCart(p.id)}
-                  disabled={outOfStock}
-                  sx={{
-                    bgcolor: inCartQty > 0 ? 'secondary.main' : 'rgba(0,178,169,0.08)',
-                    color: inCartQty > 0 ? '#fff' : 'secondary.main',
-                    border: '1px solid rgba(0,178,169,0.2)',
-                    '&:hover': { bgcolor: 'secondary.main', color: '#fff', borderColor: 'transparent' },
-                  }}
-                >
-                  <AddShoppingCartIcon fontSize="small" />
-                </IconButton>
+                <AddToCartButton product={p} fullWidth />
               </CardActions>
             </Card>
           );
@@ -499,8 +529,14 @@ const TrustBadges = () => {
   return (
     <Box
       sx={{
-        display: 'flex', justifyContent: 'center', width: '100%',
-        mt: { xs: 6, md: 9 }, mb: { xs: 4, md: 6 }, px: { xs: 1, md: 2 },
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+        width: '100%',
+        mt: { xs: 6, md: 9 },
+        mb: { xs: 4, md: 6 },
+        px: { xs: 1, md: 2 },
+        gap: { xs: 2, md: 3 },
       }}
     >
       <Box
@@ -536,12 +572,14 @@ const TrustBadges = () => {
                 background: 'linear-gradient(90deg, transparent, #00B2A9, transparent)',
                 opacity: 0, transition: 'opacity 0.3s ease',
               },
-              '&:hover': {
-                transform: { md: 'translateY(-6px)' },
-                boxShadow: '0 28px 56px -22px rgba(0,178,169,0.35), 0 8px 20px -8px rgba(11,27,61,0.15)',
-                borderColor: 'rgba(0,178,169,0.35)',
-                '&::before': { opacity: 1 },
-                '& .trust-icon': { transform: 'scale(1.1) rotate(-4deg)', color: '#fff', bgcolor: 'secondary.main' },
+              '@media (hover: hover)': {
+                '&:hover': {
+                  transform: 'translateY(-6px)',
+                  boxShadow: '0 28px 56px -22px rgba(0,178,169,0.35), 0 8px 20px -8px rgba(11,27,61,0.15)',
+                  borderColor: 'rgba(0,178,169,0.35)',
+                  '&::before': { opacity: 1 },
+                  '& .trust-icon': { transform: 'scale(1.1) rotate(-4deg)', color: '#fff', bgcolor: 'secondary.main' },
+                },
               },
             }}
           >
@@ -569,6 +607,44 @@ const TrustBadges = () => {
           </Paper>
         ))}
       </Box>
+
+      {/* Banda de agencias de envío y horario */}
+      <Paper
+        elevation={0}
+        sx={{
+          width: '100%',
+          maxWidth: 1000,
+          mx: 'auto',
+          p: { xs: 2.2, sm: 3 },
+          borderRadius: { xs: 3, md: 4 },
+          bgcolor: '#FFFFFF',
+          border: '1px solid rgba(11,27,61,0.10)',
+          boxShadow:
+            '0 10px 24px -12px rgba(11,27,61,0.14), ' +
+            '0 2px 6px -2px rgba(11,27,61,0.05)',
+          display: 'grid',
+          gridTemplateColumns: { xs: '1fr', md: '1.1fr 0.9fr' },
+          gap: { xs: 2, md: 3 },
+          alignItems: 'center',
+        }}
+      >
+        <Box>
+          <Typography variant="h6" color="primary.main" sx={{ fontWeight: 800, fontSize: { xs: '1rem', md: '1.15rem' }, mb: 0.5 }}>
+            Envíos todos los días a nivel nacional
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.2, lineHeight: 1.55 }}>
+            Despachamos por <strong>Zoom</strong>, <strong>Tealca</strong> y <strong>MRW</strong> (gratis en compras desde $20 USD) o entregamos en Mérida. Precios siempre calculados a la tasa oficial BCV del día.
+          </Typography>
+          <Stack direction="row" spacing={0.8} sx={{ alignItems: 'center', color: 'secondary.dark' }}>
+            <AccessTimeRoundedIcon sx={{ fontSize: 17 }} />
+            <Typography variant="caption" sx={{ fontWeight: 800, fontSize: '0.8rem' }}>
+              Horario de atención: Lunes a Viernes · 8:00 a.m. – 5:00 p.m.
+            </Typography>
+          </Stack>
+        </Box>
+
+        <CourierLogos size="md" />
+      </Paper>
     </Box>
   );
 };

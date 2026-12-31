@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import {
   Typography, Box, Button, Stack, IconButton, Container,
-  Paper, TextField, Chip, MenuItem, Alert
+  Paper, Chip, Alert, Divider
 } from '@mui/material';
 import { Link } from 'react-router-dom';
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
 import DeleteIcon from '@mui/icons-material/Delete';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
-import SupportAgentIcon from '@mui/icons-material/SupportAgent';
+import AccessTimeRoundedIcon from '@mui/icons-material/AccessTimeRounded';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ShoppingBagIcon from '@mui/icons-material/ShoppingBag';
@@ -16,21 +16,18 @@ import VerifiedIcon from '@mui/icons-material/Verified';
 import WhatsAppIcon from '@mui/icons-material/WhatsApp';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
+import CurrencyExchangeRoundedIcon from '@mui/icons-material/CurrencyExchangeRounded';
+import SyncRoundedIcon from '@mui/icons-material/SyncRounded';
 import { useShop } from '../store/ShopContext';
-import { buildOrderTicket, buildWhatsAppOrderUrl, getWhatsAppNumber } from '../lib/whatsapp';
-
-const DELIVERY_OPTIONS = [
-  'Entrega personal (acordar punto)',
-  'Zoom (Envío nacional)',
-  'MRW (Cobro en destino)',
-];
-
-const PAYMENT_OPTIONS = [
-  'Pago Móvil',
-  'Transferencia bancaria (Provincial / Venezuela)',
-  'Binance / USDT',
-  'Efectivo USD',
-];
+import { formatBcvDate, formatBs, formatUsd, formatUsdAsBs } from '../lib/bcv';
+import {
+  buildOrderTicket,
+  buildWhatsAppOrderUrl,
+  FREE_SHIPPING_THRESHOLD,
+  getFreeShippingStatus,
+  getWhatsAppNumber,
+} from '../lib/whatsapp';
+import CourierLogos from '../components/CourierLogos';
 
 function createOrderCode() {
   const now = new Date();
@@ -42,46 +39,40 @@ function createOrderCode() {
 }
 
 export default function Cart() {
-  const { products, cart, updateCartQuantity, removeFromCart, clearCart } = useShop();
-  const items = cart.flatMap((entry) => {
-    const product = products.find((candidate) => candidate.id === entry.productId);
-    return product ? [{ ...product, qty: entry.qty }] : [];
-  });
+  const { products, cart, cartTotals, bcvRate, bcvRefreshing, refreshBcvRate, updateCartQuantity, removeFromCart, clearCart } = useShop();
+  const items = useMemo(
+    () =>
+      cart.flatMap((entry) => {
+        const product = products.find((candidate) => candidate.id === entry.productId);
+        return product ? [{ ...product, qty: entry.qty }] : [];
+      }),
+    [cart, products],
+  );
 
   const [orderCode] = useState(createOrderCode);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [deliveryMethod, setDeliveryMethod] = useState(DELIVERY_OPTIONS[0]);
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState(PAYMENT_OPTIONS[0]);
-  const [notes, setNotes] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const totalItems = items.reduce((sum, item) => sum + item.qty, 0);
-  const confirmedSubtotal = items.reduce(
-    (sum, item) => sum + (item.price != null ? item.price * item.qty : 0),
-    0,
-  );
-  const hasPendingPrices = items.some((item) => item.price == null);
+  const totalItems = cartTotals.totalItems;
+  const confirmedSubtotal = cartTotals.confirmedSubtotal;
+  const confirmedSubtotalBs = cartTotals.confirmedSubtotalBs;
+  const hasPendingPrices = cartTotals.hasPendingPrices;
   const hasStoreWhatsApp = Boolean(getWhatsAppNumber());
+  const freeShipping = getFreeShippingStatus(confirmedSubtotal);
+  const bcvRateValue = bcvRate?.valor ?? null;
+  const bcvDateLabel = formatBcvDate(bcvRate?.actualizada ?? null);
 
   const ticketText = useMemo(
     () =>
       buildOrderTicket({
         orderCode,
-        customerName,
-        customerPhone,
-        deliveryMethod,
-        deliveryAddress,
-        paymentMethod,
-        notes,
+        bcvRate: bcvRateValue,
         items: items.map((item) => ({
           name: item.name,
           qty: item.qty,
           price: item.price,
         })),
       }),
-    [orderCode, customerName, customerPhone, deliveryMethod, deliveryAddress, paymentMethod, notes, items],
+    [orderCode, bcvRateValue, items],
   );
 
   const whatsappUrl = useMemo(() => buildWhatsAppOrderUrl(ticketText), [ticketText]);
@@ -237,7 +228,7 @@ export default function Cart() {
             />
           </Stack>
           <Typography color="text.secondary">
-            Ajusta cantidades, completa tus datos y envía el ticket directo al WhatsApp de Cognilink
+            Revisa tus productos, ajusta cantidades y envía tu pedido directo a nuestro WhatsApp sin llenar formularios
           </Typography>
         </Box>
 
@@ -268,18 +259,20 @@ export default function Cart() {
         </Stack>
       </Stack>
 
-      {/* Layout principal: productos + formulario | ticket WhatsApp */}
+      {/* Layout principal: en móvil prioriza productos -> WhatsApp -> info; en desktop 2 columnas */}
       <Box
         sx={{
           display: 'grid',
-          gridTemplateColumns: { xs: '1fr', lg: '1.15fr 0.85fr' },
-          gap: 4,
+          gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.15fr) minmax(0, 0.85fr)' },
+          gridTemplateAreas: {
+            xs: '"items" "ticket" "info"',
+            lg: '"items ticket" "info ticket"',
+          },
+          gap: { xs: 3, lg: 3.5 },
           alignItems: 'flex-start',
         }}
       >
-        {/* Columna izquierda: Artículos + Datos del cliente */}
-        <Stack spacing={3}>
-          <Stack spacing={2}>
+        <Stack spacing={2} sx={{ gridArea: 'items', minWidth: 0 }}>
             {items.map((item) => (
               <Paper
                 key={item.id}
@@ -338,14 +331,16 @@ export default function Cart() {
                     <Typography variant="h6" color="primary.main" sx={{ fontWeight: 800, fontSize: '1.05rem' }}>
                       {item.price == null
                         ? 'Precio por confirmar'
-                        : `$${(item.price * item.qty).toLocaleString('en-US', {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })} USD`}
+                        : `${formatUsd(item.price * item.qty)} USD`}
                     </Typography>
+                    {item.price != null && bcvRate && (
+                      <Typography variant="caption" color="secondary.dark" sx={{ fontWeight: 700 }}>
+                        ≈ {formatUsdAsBs(item.price * item.qty, bcvRate.valor)}
+                      </Typography>
+                    )}
                     {item.price != null && item.qty > 1 && (
                       <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
-                        (${item.price.toLocaleString('en-US')} c/u)
+                        ({formatUsd(item.price)} c/u)
                       </Typography>
                     )}
                   </Stack>
@@ -403,10 +398,12 @@ export default function Cart() {
             ))}
           </Stack>
 
-          {/* Datos del cliente y envío */}
+          {/* Información de envíos, horarios y atención directa */}
           <Paper
             elevation={0}
             sx={{
+              gridArea: 'info',
+              minWidth: 0,
               p: { xs: 2.5, md: 3.5 },
               borderRadius: 4,
               border: '1px solid rgba(11,27,61,0.08)',
@@ -414,10 +411,10 @@ export default function Cart() {
             }}
           >
             <Typography variant="h5" color="primary.main" sx={{ fontWeight: 800, mb: 0.5 }}>
-              Datos para tu orden
+              Información de envíos y atención
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-              Esta información se incluirá automáticamente dentro del ticket de WhatsApp.
+              Al enviar tu orden por WhatsApp acordamos de inmediato método de pago, agencia de envío y despacho.
             </Typography>
 
             <Box
@@ -427,73 +424,90 @@ export default function Cart() {
                 gap: 2,
               }}
             >
-              <TextField
-                label="Nombre completo o empresa"
-                placeholder="Ej. Carlos Mendoza"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                fullWidth
-              />
-              <TextField
-                label="Teléfono de contacto (WhatsApp)"
-                placeholder="Ej. 0412-1234567"
-                value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
-                fullWidth
-              />
-              <TextField
-                select
-                label="Método de entrega"
-                value={deliveryMethod}
-                onChange={(e) => setDeliveryMethod(e.target.value)}
-                fullWidth
+              <Box
+                sx={{
+                  p: 2.2,
+                  borderRadius: 3,
+                  bgcolor: '#F6F8FC',
+                  border: '1px solid rgba(11,27,61,0.06)',
+                }}
               >
-                {DELIVERY_OPTIONS.map((option) => (
-                  <MenuItem key={option} value={option}>
-                    {option}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <TextField
-                select
-                label="Método de pago preferido"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                fullWidth
+                <Stack direction="row" spacing={1.2} sx={{ alignItems: 'center', mb: 1 }}>
+                  <LocalShippingIcon sx={{ color: 'secondary.main', fontSize: 22 }} />
+                  <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 800 }}>
+                    Envíos nacionales diarios
+                  </Typography>
+                </Stack>
+                <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.55, mb: 1.5 }}>
+                  Hacemos envíos todos los días a nivel nacional y entregas personales acordadas en Mérida.
+                </Typography>
+                <CourierLogos size="sm" />
+              </Box>
+
+              <Box
+                sx={{
+                  p: 2.2,
+                  borderRadius: 3,
+                  bgcolor: '#F6F8FC',
+                  border: '1px solid rgba(11,27,61,0.06)',
+                }}
               >
-                {PAYMENT_OPTIONS.map((option) => (
-                  <MenuItem key={option} value={option}>
-                    {option}
-                  </MenuItem>
-                ))}
-              </TextField>
+                <Stack direction="row" spacing={1.2} sx={{ alignItems: 'center', mb: 1 }}>
+                  <AccessTimeRoundedIcon sx={{ color: 'secondary.main', fontSize: 22 }} />
+                  <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 800 }}>
+                    Horario de atención
+                  </Typography>
+                </Stack>
+                <Typography variant="body2" color="primary.main" sx={{ fontWeight: 700, mb: 0.6 }}>
+                  Lunes a Viernes · 8:00 a.m. a 5:00 p.m.
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ lineHeight: 1.55 }}>
+                  Despachamos tus pedidos todos los días y te asesoramos por WhatsApp con disponibilidad y pago al instante.
+                </Typography>
+              </Box>
             </Box>
 
-            <Stack spacing={2} sx={{ mt: 2 }}>
-              <TextField
-                label="Ciudad, dirección o agencia Zoom / MRW (opcional)"
-                placeholder="Ej. Valencia, Agencia Zoom Av. Bolívar"
-                value={deliveryAddress}
-                onChange={(e) => setDeliveryAddress(e.target.value)}
-                fullWidth
-              />
-              <TextField
-                label="Notas adicionales (opcional)"
-                placeholder="Ej. Pines soldados, horario de entrega, dudas técnicas..."
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                multiline
-                minRows={2}
-                fullWidth
+            <Divider sx={{ my: 2.5 }} />
+
+            <Stack
+              direction={{ xs: 'column', sm: 'row' }}
+              spacing={2}
+              sx={{ justifyContent: 'space-between', alignItems: { xs: 'flex-start', sm: 'center' } }}
+            >
+              <Stack direction="row" spacing={1.2} sx={{ alignItems: 'center' }}>
+                <CurrencyExchangeRoundedIcon sx={{ color: 'secondary.main', fontSize: 22 }} />
+                <Box>
+                  <Typography variant="body2" color="primary.main" sx={{ fontWeight: 800 }}>
+                    Precios siempre a tasa oficial BCV
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {bcvRate
+                      ? `Calculado hoy a ${formatBs(bcvRate.valor)} / USD${bcvDateLabel ? ` (act. ${bcvDateLabel})` : ''}. Acordamos pago y envío directo por WhatsApp.`
+                      : 'Conversión automática en bolívares a tasa BCV del día y coordinación rápida por WhatsApp.'}
+                  </Typography>
+                </Box>
+              </Stack>
+
+              <Chip
+                icon={<LocalShippingIcon sx={{ fontSize: 16 }} />}
+                label={`Envío gratis desde $${FREE_SHIPPING_THRESHOLD} USD`}
+                sx={{
+                  bgcolor: 'rgba(0,178,169,0.12)',
+                  color: 'secondary.dark',
+                  fontWeight: 800,
+                  flexShrink: 0,
+                  '& .MuiChip-icon': { color: 'secondary.main' },
+                }}
               />
             </Stack>
           </Paper>
-        </Stack>
 
         {/* Columna derecha: Ticket de Compra + Enlace WhatsApp */}
         <Paper
           elevation={0}
           sx={{
+            gridArea: 'ticket',
+            minWidth: 0,
             p: { xs: 2.5, md: 3.5 },
             borderRadius: 4,
             border: '1px solid rgba(11,27,61,0.08)',
@@ -546,9 +560,9 @@ export default function Cart() {
               <Typography color="text.secondary" sx={{ fontWeight: 600 }}>
                 Envío nacional
               </Typography>
-              {confirmedSubtotal >= 20 ? (
+              {freeShipping.qualified ? (
                 <Chip
-                  label="GRATIS (+$20)"
+                  label={`GRATIS (+$${FREE_SHIPPING_THRESHOLD})`}
                   size="small"
                   sx={{
                     bgcolor: 'rgba(0,178,169,0.12)',
@@ -560,31 +574,85 @@ export default function Cart() {
                 />
               ) : (
                 <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
-                  Gratis desde $20 USD
+                  Gratis desde ${FREE_SHIPPING_THRESHOLD} USD
                 </Typography>
               )}
             </Stack>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'baseline' }}>
               <Typography variant="h6" sx={{ fontWeight: 800 }}>
-                Total orden
+                Total en USD
               </Typography>
               <Typography variant="h5" color="primary.main" sx={{ fontWeight: 800 }}>
                 {confirmedSubtotal > 0 && hasPendingPrices
-                  ? `$${confirmedSubtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} + cotizar`
+                  ? `${formatUsd(confirmedSubtotal)} + cotizar`
                   : confirmedSubtotal > 0
-                    ? `$${confirmedSubtotal.toLocaleString('en-US', { minimumFractionDigits: 2 })} USD`
+                    ? `${formatUsd(confirmedSubtotal)} USD`
                     : 'Por confirmar'}
               </Typography>
             </Stack>
+
+            <Box
+              sx={{
+                p: 1.5,
+                borderRadius: 2.5,
+                bgcolor: 'rgba(0, 178, 169, 0.08)',
+                border: '1px solid rgba(0, 178, 169, 0.28)',
+              }}
+            >
+              <Stack
+                direction="row"
+                sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}
+              >
+                <Box>
+                  <Typography variant="subtitle2" color="primary.main" sx={{ fontWeight: 800, lineHeight: 1.2 }}>
+                    Total a tasa BCV
+                  </Typography>
+                  <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 0.3 }}>
+                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 700 }}>
+                      {bcvRate
+                        ? `1 USD = ${formatBs(bcvRate.valor)}${bcvDateLabel ? ` · ${bcvDateLabel}` : ''}`
+                        : 'Consultando tasa BCV del día…'}
+                    </Typography>
+                    <IconButton
+                      size="small"
+                      aria-label="Actualizar tasa BCV"
+                      onClick={() => { void refreshBcvRate(); }}
+                      disabled={bcvRefreshing}
+                      sx={{ p: 0.3, color: 'secondary.dark' }}
+                    >
+                      <SyncRoundedIcon
+                        sx={{
+                          fontSize: 15,
+                          animation: bcvRefreshing ? 'spin 0.9s linear infinite' : 'none',
+                          '@keyframes spin': { '100%': { transform: 'rotate(360deg)' } },
+                        }}
+                      />
+                    </IconButton>
+                  </Stack>
+                </Box>
+
+                <Typography
+                  variant="h6"
+                  color="secondary.dark"
+                  sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}
+                >
+                  {confirmedSubtotalBs != null && confirmedSubtotal > 0
+                    ? `${formatBs(confirmedSubtotalBs)}${hasPendingPrices ? ' + cotizar' : ''}`
+                    : bcvRate
+                      ? 'Por confirmar'
+                      : 'Tasa BCV pendiente'}
+                </Typography>
+              </Stack>
+            </Box>
           </Stack>
 
-          {confirmedSubtotal >= 20 ? (
+          {freeShipping.qualified ? (
             <Alert severity="success" sx={{ mb: 2, borderRadius: 2.5, fontSize: '0.82rem' }}>
-              ¡Tu orden califica para envío gratis (compras desde $20 USD)!
+              ¡Tu orden califica para envío gratis (compras desde ${FREE_SHIPPING_THRESHOLD} USD)!
             </Alert>
           ) : confirmedSubtotal > 0 ? (
             <Alert severity="info" sx={{ mb: 2, borderRadius: 2.5, fontSize: '0.82rem' }}>
-              Agrega ${(20 - confirmedSubtotal).toFixed(2)} USD más para obtener envío gratis (a partir de $20 USD).
+              Agrega ${freeShipping.remaining.toFixed(2)} USD más para obtener envío gratis (a partir de ${FREE_SHIPPING_THRESHOLD} USD).
             </Alert>
           ) : null}
 
@@ -641,9 +709,9 @@ export default function Cart() {
       >
         {[
           { icon: <WhatsAppIcon />, title: 'Atención directa', desc: 'Confirmamos stock y pago al instante' },
-          { icon: <LocalShippingIcon />, title: 'Envíos gratis desde $20', desc: 'Envío sin costo desde $20 USD o entregas personales' },
+          { icon: <LocalShippingIcon />, title: 'Zoom · Tealca · MRW', desc: 'Envíos todos los días · Gratis desde $20' },
+          { icon: <AccessTimeRoundedIcon />, title: 'Lun–Vie 8am–5pm', desc: 'Despachos diarios y coordinación rápida' },
           { icon: <VerifiedIcon />, title: 'Equipos verificados', desc: 'Revisados antes de cada entrega' },
-          { icon: <SupportAgentIcon />, title: 'Asesoría técnica', desc: 'Resolvemos dudas antes de pagar' },
         ].map((p) => (
           <Stack key={p.title} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
             <Box sx={{ color: 'secondary.main', display: 'flex', '& svg': { fontSize: 28 } }}>

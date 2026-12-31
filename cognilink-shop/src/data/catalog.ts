@@ -11,7 +11,7 @@ export const ENTREPRENEUR_PRODUCTS: Product[] = [
       'Placa de desarrollo de alto rendimiento basada en el SoC ESP32-S3 Dual-Core Xtensa LX7 hasta 240 MHz con aceleración hardware para IA/TinyML, 16 MB Flash Quad SPI, 8 MB PSRAM Octal SPI, puerto USB Tipo-C, Wi-Fi 2.4 GHz, Bluetooth 5.0 LE, slot MicroSD y headers soldados de fábrica.',
     category: 'Microcontroladores',
     brand: 'Espressif',
-    price: 19.0,
+    price: 18.0,
     oldPrice: null,
     rating: 4.9,
     reviews: 28,

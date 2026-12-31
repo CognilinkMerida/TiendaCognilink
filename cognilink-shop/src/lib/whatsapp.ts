@@ -1,3 +1,5 @@
+import { formatBs, formatUsd, formatUsdAsBs } from './bcv';
+
 export interface OrderTicketItem {
   name: string;
   qty: number;
@@ -6,16 +8,43 @@ export interface OrderTicketItem {
 
 export interface OrderTicketInput {
   orderCode: string;
-  customerName: string;
+  customerName?: string;
   customerPhone?: string;
-  deliveryMethod: string;
+  deliveryMethod?: string;
   deliveryAddress?: string;
-  paymentMethod: string;
+  paymentMethod?: string;
   notes?: string;
+  bcvRate?: number | null;
   items: OrderTicketItem[];
 }
 
 const DEFAULT_WHATSAPP_NUMBER = '584247805075';
+
+export const STORE_EMAIL = 'cognilink.merida@gmail.com';
+export const STORE_INSTAGRAM_URL = 'https://www.instagram.com/cognilink.merida/';
+export const STORE_INSTAGRAM_HANDLE = '@cognilink.merida';
+
+export const FREE_SHIPPING_THRESHOLD = 20;
+
+export interface FreeShippingStatus {
+  threshold: number;
+  qualified: boolean;
+  remaining: number;
+  progress: number;
+}
+
+export function getFreeShippingStatus(confirmedSubtotal: number): FreeShippingStatus {
+  const safeTotal = Math.max(0, confirmedSubtotal);
+  const qualified = safeTotal >= FREE_SHIPPING_THRESHOLD;
+  const remaining = Math.max(0, FREE_SHIPPING_THRESHOLD - safeTotal);
+  const progress = Math.min(100, Math.round((safeTotal / FREE_SHIPPING_THRESHOLD) * 100));
+  return {
+    threshold: FREE_SHIPPING_THRESHOLD,
+    qualified,
+    remaining,
+    progress,
+  };
+}
 
 export function getWhatsAppNumber(): string {
   const raw = ((import.meta.env.VITE_WHATSAPP_NUMBER as string | undefined) ?? '').trim() || DEFAULT_WHATSAPP_NUMBER;
@@ -39,21 +68,29 @@ export function buildOrderTicket(input: OrderTicketInput): string {
     '*COGNILINK - ORDEN DE COMPRA*',
     `Ticket: #${input.orderCode}`,
     `Fecha: ${dateStr}`,
-    '--------------------------------',
-    `*Cliente:* ${input.customerName.trim() || 'Por confirmar'}`,
   ];
 
+  const customerDetails: string[] = [];
+  if (input.customerName?.trim()) {
+    customerDetails.push(`*Cliente:* ${input.customerName.trim()}`);
+  }
   if (input.customerPhone?.trim()) {
-    lines.push(`*Telefono:* ${input.customerPhone.trim()}`);
+    customerDetails.push(`*Telefono:* ${input.customerPhone.trim()}`);
   }
-
-  lines.push(`*Entrega:* ${input.deliveryMethod}`);
-
+  if (input.deliveryMethod?.trim()) {
+    customerDetails.push(`*Entrega:* ${input.deliveryMethod.trim()}`);
+  }
   if (input.deliveryAddress?.trim()) {
-    lines.push(`*Destino / Direccion:* ${input.deliveryAddress.trim()}`);
+    customerDetails.push(`*Destino / Direccion:* ${input.deliveryAddress.trim()}`);
+  }
+  if (input.paymentMethod?.trim()) {
+    customerDetails.push(`*Pago:* ${input.paymentMethod.trim()}`);
   }
 
-  lines.push(`*Pago:* ${input.paymentMethod}`);
+  if (customerDetails.length > 0) {
+    lines.push('--------------------------------', ...customerDetails);
+  }
+
   lines.push('--------------------------------');
   lines.push(`*Productos (${totalUnits} ${totalUnits === 1 ? 'unidad' : 'unidades'}):*`);
 
@@ -61,35 +98,34 @@ export function buildOrderTicket(input: OrderTicketInput): string {
     const unitPriceLabel =
       item.price == null
         ? 'Precio por confirmar'
-        : `$${(item.price * item.qty).toLocaleString('en-US', {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}`;
+        : formatUsd(item.price * item.qty);
     lines.push(`${index + 1}. ${item.qty}x ${item.name} — ${unitPriceLabel}`);
   });
 
   lines.push('--------------------------------');
 
   if (pricedTotal > 0 && hasPendingPrices) {
-    lines.push(
-      `*Subtotal confirmado:* $${pricedTotal.toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })} USD (+ articulos por cotizar)`,
-    );
+    lines.push(`*Subtotal confirmado:* ${formatUsd(pricedTotal)} USD (+ articulos por cotizar)`);
   } else if (pricedTotal > 0) {
-    lines.push(
-      `*Total estimado:* $${pricedTotal.toLocaleString('en-US', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      })} USD`,
-    );
+    lines.push(`*Total estimado:* ${formatUsd(pricedTotal)} USD`);
   } else {
     lines.push('*Total:* Por confirmar con asesor');
   }
 
-  if (pricedTotal >= 20) {
-    lines.push('*Envio:* Aplica para envio gratis (compra desde $20 USD)');
+  if (input.bcvRate && input.bcvRate > 0) {
+    if (pricedTotal > 0) {
+      lines.push(
+        `*Equivalente BCV:* ${formatUsdAsBs(pricedTotal, input.bcvRate)} (tasa ${formatBs(input.bcvRate)})`,
+      );
+    } else {
+      lines.push(`*Tasa BCV del dia:* ${formatBs(input.bcvRate)} / USD`);
+    }
+  }
+
+  lines.push('*Precios:* Calculados siempre a la tasa oficial del BCV.');
+
+  if (getFreeShippingStatus(pricedTotal).qualified) {
+    lines.push(`*Envio:* Aplica para envio gratis (compra desde $${FREE_SHIPPING_THRESHOLD} USD)`);
   }
 
   if (input.notes?.trim()) {
@@ -97,7 +133,7 @@ export function buildOrderTicket(input: OrderTicketInput): string {
   }
 
   lines.push('');
-  lines.push('Hola equipo de Cognilink, confirmo esta orden para coordinar disponibilidad y pago.');
+  lines.push('Hola equipo de Cognilink, quiero concretar esta orden y coordinar envío y pago.');
 
   return lines.join('\n');
 }
@@ -106,4 +142,10 @@ export function buildWhatsAppOrderUrl(ticketText: string): string {
   const digits = getWhatsAppNumber();
   const base = digits ? `https://wa.me/${digits}` : 'https://wa.me/';
   return `${base}?text=${encodeURIComponent(ticketText)}`;
+}
+
+export function buildWhatsAppChatUrl(message?: string): string {
+  const digits = getWhatsAppNumber();
+  const base = digits ? `https://wa.me/${digits}` : 'https://wa.me/';
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }

@@ -5,7 +5,6 @@ import {
 import { Link } from 'react-router-dom';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
-import AddShoppingCartIcon from '@mui/icons-material/AddShoppingCart';
 import DeleteIcon from '@mui/icons-material/Delete';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
@@ -16,10 +15,12 @@ import LockIcon from '@mui/icons-material/Lock';
 import VerifiedIcon from '@mui/icons-material/Verified';
 import { useShop } from '../store/ShopContext';
 import type { Product } from '../store/ShopContext';
+import { formatUsd, formatUsdAsBs } from '../lib/bcv';
+import AddToCartButton from '../components/AddToCartButton';
 
 
 export default function Favorites() {
-  const { products, favorites: favoriteIds, toggleFavorite, clearFavorites, addToCart, cart } = useShop();
+  const { products, favorites: favoriteIds, toggleFavorite, clearFavorites, bcvRate } = useShop();
   const favorites: Product[] = favoriteIds.flatMap((id) => {
     const product = products.find((candidate) => candidate.id === id);
     return product ? [product] : [];
@@ -280,15 +281,17 @@ export default function Favorites() {
                 '0 10px 24px -12px rgba(11,27,61,0.18), ' +
                 '0 4px 10px -4px rgba(11,27,61,0.08), ' +
                 '0 1px 2px rgba(11,27,61,0.06)',
-              transition: 'all 0.35s cubic-bezier(0.4, 0, 0.2, 1)',
-              '&:hover': {
-                transform: 'translateY(-6px)',
-                boxShadow:
-                  '0 32px 60px -22px rgba(11,27,61,0.32), ' +
-                  '0 10px 24px -8px rgba(255,59,92,0.18)',
-                borderColor: 'rgba(255,59,92,0.35)',
-                '& .product-image': { transform: 'scale(1.08)' },
-                '& .remove-btn': { opacity: 1, transform: 'translateX(0)' },
+              transition: 'transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease, border-color 0.25s ease',
+              '@media (hover: hover)': {
+                '&:hover': {
+                  transform: 'translateY(-6px)',
+                  boxShadow:
+                    '0 32px 60px -22px rgba(11,27,61,0.32), ' +
+                    '0 10px 24px -8px rgba(255,59,92,0.18)',
+                  borderColor: 'rgba(255,59,92,0.35)',
+                  '& .product-image': { transform: 'scale(1.08)' },
+                  '& .remove-btn': { opacity: 1, transform: 'translateX(0)' },
+                },
               },
             }}
           >
@@ -348,7 +351,8 @@ export default function Favorites() {
                     boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
                     opacity: 0,
                     transform: 'translateX(8px)',
-                    transition: 'all 0.3s ease',
+                    transition: 'opacity 0.25s ease, transform 0.25s ease',
+                    '@media (hover: none)': { opacity: 1, transform: 'translateX(0)' },
                     '&:hover': { bgcolor: '#FF3B5C', color: '#fff' },
                   }}
                 >
@@ -419,30 +423,18 @@ export default function Favorites() {
                   color="primary.main"
                   sx={{ fontWeight: 800, fontSize: '1.25rem' }}
                 >
-                  {product.price == null ? 'Precio por confirmar' : `$${product.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  {product.price == null ? 'Precio por confirmar' : formatUsd(product.price)}
                 </Typography>
                 {product.price != null && <Typography sx={{ fontSize: '0.7rem', fontWeight: 700, color: 'secondary.main' }}>USD</Typography>}
               </Stack>
+              <Typography variant="caption" sx={{ display: 'block', mt: 0.3, color: 'secondary.dark', fontWeight: 700 }}>
+                {product.price != null && bcvRate ? `≈ ${formatUsdAsBs(product.price, bcvRate.valor)}` : 'Precios a tasa BCV'}
+              </Typography>
             </CardContent>
 
             {/* Acciones */}
             <CardActions sx={{ p: 2, pt: 0, gap: 1 }}>
-              <Button
-                fullWidth
-                variant="contained"
-                color="secondary"
-                size="small"
-                startIcon={<AddShoppingCartIcon sx={{ fontSize: 18 }} />}
-                disabled={product.stock != null && product.stock <= 0}
-                onClick={() => addToCart(product.id)}
-                sx={{ py: 1.1, fontWeight: 800, borderRadius: 2, fontSize: '0.85rem' }}
-              >
-                {(() => {
-                  if (product.stock != null && product.stock <= 0) return 'Agotado';
-                  const qty = cart.find((e) => e.productId === product.id)?.qty ?? 0;
-                  return qty > 0 ? `En orden (${qty})` : 'Agregar';
-                })()}
-              </Button>
+              <AddToCartButton product={product} fullWidth sx={{ py: 1.1, fontSize: '0.85rem' }} />
               <Tooltip title="Quitar" arrow>
                 <IconButton
                   size="small"

@@ -1,7 +1,11 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { supabase, supabaseConfigError } from '../lib/supabase.ts';
 import { ENTREPRENEUR_PRODUCTS } from '../data/catalog.ts';
+import { getFreeShippingStatus } from '../lib/whatsapp.ts';
+import type { FreeShippingStatus } from '../lib/whatsapp.ts';
+import { fetchLatestBcvRate, readCachedBcvRate, startBcvAutoUpdater } from '../lib/bcv.ts';
+import type { BcvRate } from '../lib/bcv.ts';
 
 export type Product = {
   id: string;
@@ -22,7 +26,26 @@ export type Product = {
   badge?: string;
 };
 
-type CartEntry = { productId: string; qty: number };
+export type CartEntry = { productId: string; qty: number };
+
+export type CartNoticeKind = 'added' | 'stock_limit' | 'out_of_stock';
+
+export type CartNotice = {
+  eventId: number;
+  open: boolean;
+  kind: CartNoticeKind;
+  product: Product;
+  itemQty: number;
+};
+
+export type CartTotals = {
+  totalItems: number;
+  confirmedSubtotal: number;
+  confirmedSubtotalBs: number | null;
+  hasPendingPrices: boolean;
+  freeShipping: FreeShippingStatus;
+};
+
 type ProductRow = {
   id: string;
   name: string;
@@ -40,6 +63,7 @@ type ProductRow = {
   is_bestseller: boolean | null;
   is_new: boolean | null;
 };
+
 type ShopContextValue = {
   products: Product[];
   loading: boolean;
@@ -48,14 +72,34 @@ type ShopContextValue = {
   searchQuery: string;
   setSearchQuery: (query: string) => void;
   cart: CartEntry[];
+  cartTotals: CartTotals;
+  cartNotice: CartNotice | null;
+  lastAddedId: number;
+  bcvRate: BcvRate | null;
+  bcvRefreshing: boolean;
+  refreshBcvRate: () => Promise<void>;
   favorites: string[];
   addToCart: (productId: string) => void;
   updateCartQuantity: (productId: string, quantity: number) => void;
   removeFromCart: (productId: string) => void;
+  dismissCartNotice: () => void;
   toggleFavorite: (productId: string) => void;
   clearCart: () => void;
   clearFavorites: () => void;
 };
+
+type CartState = {
+  cart: CartEntry[];
+  notice: CartNotice | null;
+  lastAddedId: number;
+};
+
+type CartAction =
+  | { type: 'ADD'; productId: string; products: Product[]; eventId: number }
+  | { type: 'UPDATE_QTY'; productId: string; quantity: number; products: Product[] }
+  | { type: 'REMOVE'; productId: string }
+  | { type: 'CLEAR' }
+  | { type: 'DISMISS_NOTICE' };
 
 const ShopContext = createContext<ShopContextValue | null>(null);
 
@@ -68,14 +112,109 @@ function readStorage<T>(key: string, fallback: T): T {
   }
 }
 
+function initCartState(): CartState {
+  return {
+    cart: readStorage<CartEntry[]>('cognilink-cart', []),
+    notice: null,
+    lastAddedId: 0,
+  };
+}
+
+function cartReducer(state: CartState, action: CartAction): CartState {
+  switch (action.type) {
+    case 'ADD': {
+      const product = action.products.find((item) => item.id === action.productId);
+      if (!product) return state;
+
+      const existing = state.cart.find((entry) => entry.productId === action.productId);
+      if (product.stock != null && product.stock < 1) {
+        return {
+          ...state,
+          notice: {
+            eventId: action.eventId,
+            open: true,
+            kind: 'out_of_stock',
+            product,
+            itemQty: existing?.qty ?? 0,
+          },
+        };
+      }
+
+      if (existing && product.stock != null && existing.qty >= product.stock) {
+        return {
+          ...state,
+          notice: {
+            eventId: action.eventId,
+            open: true,
+            kind: 'stock_limit',
+            product,
+            itemQty: existing.qty,
+          },
+        };
+      }
+
+      const nextQty = existing ? existing.qty + 1 : 1;
+      const nextCart = existing
+        ? state.cart.map((entry) => entry.productId === action.productId ? { ...entry, qty: nextQty } : entry)
+        : [...state.cart, { productId: action.productId, qty: 1 }];
+
+      return {
+        cart: nextCart,
+        lastAddedId: action.eventId,
+        notice: {
+          eventId: action.eventId,
+          open: true,
+          kind: 'added',
+          product,
+          itemQty: nextQty,
+        },
+      };
+    }
+
+    case 'UPDATE_QTY': {
+      const product = action.products.find((item) => item.id === action.productId);
+      const capped = product?.stock != null ? Math.min(action.quantity, product.stock) : action.quantity;
+      return {
+        ...state,
+        cart: state.cart
+          .map((entry) => entry.productId === action.productId ? { ...entry, qty: capped } : entry)
+          .filter((entry) => entry.qty > 0),
+      };
+    }
+
+    case 'REMOVE':
+      return {
+        ...state,
+        cart: state.cart.filter((entry) => entry.productId !== action.productId),
+      };
+
+    case 'CLEAR':
+      return {
+        ...state,
+        cart: [],
+        notice: state.notice ? { ...state.notice, open: false } : null,
+      };
+
+    case 'DISMISS_NOTICE':
+      return state.notice
+        ? { ...state, notice: { ...state.notice, open: false } }
+        : state;
+  }
+}
+
 export function ShopProvider({ children }: { children: ReactNode }) {
   const [products, setProducts] = useState<Product[]>(ENTREPRENEUR_PRODUCTS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [usingLocalCatalog, setUsingLocalCatalog] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [cart, setCart] = useState<CartEntry[]>(() => readStorage('cognilink-cart', []));
+  const [{ cart, notice, lastAddedId }, dispatch] = useReducer(cartReducer, undefined, initCartState);
   const [favorites, setFavorites] = useState<string[]>(() => readStorage('cognilink-favorites', []));
+  const [bcvRate, setBcvRate] = useState<BcvRate | null>(() => readCachedBcvRate());
+  const [bcvRefreshing, setBcvRefreshing] = useState(false);
+  const noticeIdRef = useRef(0);
+
+  useEffect(() => startBcvAutoUpdater((rate) => setBcvRate(rate)), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -159,6 +298,72 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   useEffect(() => localStorage.setItem('cognilink-cart', JSON.stringify(cart)), [cart]);
   useEffect(() => localStorage.setItem('cognilink-favorites', JSON.stringify(favorites)), [favorites]);
 
+  const cartTotals = useMemo<CartTotals>(() => {
+    let totalItems = 0;
+    let confirmedSubtotal = 0;
+    let hasPendingPrices = false;
+
+    for (const entry of cart) {
+      const product = products.find((item) => item.id === entry.productId);
+      if (!product) continue;
+      totalItems += entry.qty;
+      if (product.price == null) {
+        hasPendingPrices = true;
+      } else {
+        confirmedSubtotal += product.price * entry.qty;
+      }
+    }
+
+    return {
+      totalItems,
+      confirmedSubtotal,
+      confirmedSubtotalBs: bcvRate ? confirmedSubtotal * bcvRate.valor : null,
+      hasPendingPrices,
+      freeShipping: getFreeShippingStatus(confirmedSubtotal),
+    };
+  }, [cart, products, bcvRate]);
+
+  const refreshBcvRate = useCallback(async () => {
+    setBcvRefreshing(true);
+    try {
+      const rate = await fetchLatestBcvRate();
+      if (rate) setBcvRate(rate);
+    } finally {
+      setBcvRefreshing(false);
+    }
+  }, []);
+
+  const addToCart = useCallback((productId: string) => {
+    noticeIdRef.current += 1;
+    dispatch({ type: 'ADD', productId, products, eventId: noticeIdRef.current });
+  }, [products]);
+
+  const updateCartQuantity = useCallback((productId: string, quantity: number) => {
+    dispatch({ type: 'UPDATE_QTY', productId, quantity, products });
+  }, [products]);
+
+  const removeFromCart = useCallback((productId: string) => {
+    dispatch({ type: 'REMOVE', productId });
+  }, []);
+
+  const dismissCartNotice = useCallback(() => {
+    dispatch({ type: 'DISMISS_NOTICE' });
+  }, []);
+
+  const toggleFavorite = useCallback((productId: string) => {
+    setFavorites((current) => current.includes(productId)
+      ? current.filter((id) => id !== productId)
+      : [...current, productId]);
+  }, []);
+
+  const clearCart = useCallback(() => {
+    dispatch({ type: 'CLEAR' });
+  }, []);
+
+  const clearFavorites = useCallback(() => {
+    setFavorites([]);
+  }, []);
+
   const value = useMemo<ShopContextValue>(() => ({
     products,
     loading,
@@ -167,30 +372,42 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     searchQuery,
     setSearchQuery,
     cart,
+    cartTotals,
+    cartNotice: notice,
+    lastAddedId,
+    bcvRate,
+    bcvRefreshing,
+    refreshBcvRate,
     favorites,
-    addToCart: (productId) => setCart((current) => {
-      const product = products.find((item) => item.id === productId);
-      if (!product || (product.stock != null && product.stock < 1)) return current;
-      const item = current.find((entry) => entry.productId === productId);
-      if (item && product.stock != null && item.qty >= product.stock) return current;
-      return item
-        ? current.map((entry) => entry.productId === productId ? { ...entry, qty: entry.qty + 1 } : entry)
-        : [...current, { productId, qty: 1 }];
-    }),
-    updateCartQuantity: (productId, quantity) => setCart((current) => {
-      const product = products.find((item) => item.id === productId);
-      const capped = product?.stock != null ? Math.min(quantity, product.stock) : quantity;
-      return current
-        .map((entry) => entry.productId === productId ? { ...entry, qty: capped } : entry)
-        .filter((entry) => entry.qty > 0);
-    }),
-    removeFromCart: (productId) => setCart((current) => current.filter((entry) => entry.productId !== productId)),
-    toggleFavorite: (productId) => setFavorites((current) => current.includes(productId)
-      ? current.filter((id) => id !== productId)
-      : [...current, productId]),
-    clearCart: () => setCart([]),
-    clearFavorites: () => setFavorites([]),
-  }), [products, loading, error, usingLocalCatalog, searchQuery, cart, favorites]);
+    addToCart,
+    updateCartQuantity,
+    removeFromCart,
+    dismissCartNotice,
+    toggleFavorite,
+    clearCart,
+    clearFavorites,
+  }), [
+    products,
+    loading,
+    error,
+    usingLocalCatalog,
+    searchQuery,
+    cart,
+    cartTotals,
+    notice,
+    lastAddedId,
+    bcvRate,
+    bcvRefreshing,
+    refreshBcvRate,
+    favorites,
+    addToCart,
+    updateCartQuantity,
+    removeFromCart,
+    dismissCartNotice,
+    toggleFavorite,
+    clearCart,
+    clearFavorites,
+  ]);
 
   return <ShopContext.Provider value={value}>{children}</ShopContext.Provider>;
 }

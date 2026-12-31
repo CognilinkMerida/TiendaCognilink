@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import {
   AppBar, Toolbar, Button, Container, InputBase, Box, IconButton, Drawer, List,
   ListItemText, alpha, Typography, Badge, Divider, Fab, Zoom, Stack,
-  ListItemButton, useScrollTrigger, Tooltip
+  ListItemButton, useScrollTrigger, Tooltip, useMediaQuery, useTheme, keyframes,
 } from '@mui/material';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import SearchIcon from '@mui/icons-material/Search';
@@ -10,26 +10,48 @@ import MenuIcon from '@mui/icons-material/Menu';
 import CloseIcon from '@mui/icons-material/Close';
 import ShoppingBagOutlinedIcon from '@mui/icons-material/ShoppingBagOutlined';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
-import FacebookIcon from '@mui/icons-material/Facebook';
 import InstagramIcon from '@mui/icons-material/Instagram';
-import TwitterIcon from '@mui/icons-material/Twitter';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined';
 import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp';
 import ArrowForwardIcon from '@mui/icons-material/ArrowForward';
 import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import logoLetras from '../assets/cognilink-logo-full.jpeg';
 import { useShop } from '../store/ShopContext';
+import { formatBs, formatUsd } from '../lib/bcv';
+import {
+  buildWhatsAppChatUrl,
+  STORE_EMAIL,
+  STORE_INSTAGRAM_HANDLE,
+  STORE_INSTAGRAM_URL,
+} from '../lib/whatsapp';
+import CartFeedbackToast from './CartFeedbackToast';
+
+const cartBump = keyframes`
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+`;
 
 const navItems = [
   { label: 'Inicio', path: '/' },
   { label: 'Catálogo', path: '/productos' },
+  { label: 'Soporte', path: '/soporte' },
   { label: 'Carrito', path: '/carrito' },
 ];
 
-function ScrollTop() {
+const footerSupportLinks = [
+  { label: 'Soporte Técnico', to: '/soporte?tema=tecnico' },
+  { label: 'Términos y Condiciones', to: '/soporte?tema=terminos' },
+  { label: 'Política de Privacidad', to: '/soporte?tema=privacidad' },
+  { label: 'Devoluciones', to: '/soporte?tema=devoluciones' },
+];
+
+function ScrollTop({ hide = false }: { hide?: boolean }) {
   const trigger = useScrollTrigger({ disableHysteresis: true, threshold: 400 });
   const handleClick = () => window.scrollTo({ top: 0, behavior: 'smooth' });
   return (
-    <Zoom in={trigger}>
+    <Zoom in={trigger && !hide}>
       <Fab
         onClick={handleClick}
         size="medium"
@@ -48,7 +70,9 @@ function ScrollTop() {
 }
 
 export default function Layout() {
-  const { cart, favorites, searchQuery, setSearchQuery } = useShop();
+  const theme = useTheme();
+  const isXs = useMediaQuery(theme.breakpoints.down('sm'));
+  const { cartTotals, cartNotice, lastAddedId, favorites, searchQuery, setSearchQuery } = useShop();
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -69,8 +93,16 @@ export default function Layout() {
     }
   };
 
-  const cartCount = cart.reduce((total, item) => total + item.qty, 0);
+  const cartCount = cartTotals.totalItems;
   const favoritesCount = favorites.length;
+  const toastOpen = Boolean(cartNotice?.open) && pathname !== '/carrito';
+  const cartTooltip = cartCount > 0
+    ? `Ver carrito (${cartCount}) · ${formatUsd(cartTotals.confirmedSubtotal)} USD${
+        cartTotals.confirmedSubtotalBs != null && cartTotals.confirmedSubtotal > 0
+          ? ` (${formatBs(cartTotals.confirmedSubtotalBs)})`
+          : ''
+      }`
+    : 'Carrito de compras';
 
   // Estilo compartido para los iconos de acción del header (favoritos + carrito)
   const headerIconSx = {
@@ -231,7 +263,7 @@ export default function Layout() {
           boxShadow: '0 4px 24px rgba(11,27,61,0.035)',
         }}
       >
-        {/* Barra superior de envío gratis */}
+        {/* Barra superior de envío gratis y tasa BCV */}
         <Box
           sx={{
             bgcolor: '#0B1B3D',
@@ -241,24 +273,40 @@ export default function Layout() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            gap: 1,
+            flexWrap: 'wrap',
+            columnGap: { xs: 1.5, sm: 2.5 },
+            rowGap: 0.4,
             borderBottom: '1px solid rgba(0,178,169,0.35)',
           }}
         >
-          <LocalShippingIcon sx={{ fontSize: 16, color: '#2DD4CB' }} />
+          <Stack direction="row" spacing={0.8} sx={{ alignItems: 'center' }}>
+            <LocalShippingIcon sx={{ fontSize: 16, color: '#2DD4CB' }} />
+            <Typography
+              variant="caption"
+              sx={{
+                fontWeight: 700,
+                letterSpacing: '0.02em',
+                fontSize: { xs: '0.73rem', sm: '0.8rem' },
+                textAlign: 'center',
+              }}
+            >
+              Envíos gratis desde{' '}
+              <Box component="span" sx={{ color: '#2DD4CB', fontWeight: 800 }}>
+                $20 USD
+              </Box>
+            </Typography>
+          </Stack>
+
           <Typography
             variant="caption"
             sx={{
               fontWeight: 700,
-              letterSpacing: '0.02em',
-              fontSize: { xs: '0.75rem', sm: '0.8rem' },
+              fontSize: { xs: '0.73rem', sm: '0.8rem' },
+              color: '#2DD4CB',
               textAlign: 'center',
             }}
           >
-            Envíos gratis en compras a partir de{' '}
-            <Box component="span" sx={{ color: '#2DD4CB', fontWeight: 800 }}>
-              $20 USD
-            </Box>
+            Precios a tasa BCV
           </Typography>
         </Box>
 
@@ -314,7 +362,7 @@ export default function Layout() {
               display: { xs: 'none', sm: 'flex' }, alignItems: 'center', ml: 'auto',
               bgcolor: alpha('#0B1B3D', 0.04), border: '1px solid rgba(11,27,61,0.06)',
               borderRadius: 3, px: 1.8, py: 0.8, width: { sm: 200, md: 280 },
-              transition: 'all 0.25s ease',
+              transition: 'width 0.25s ease, background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease',
               '&:focus-within': {
                 width: { sm: 240, md: 340 }, bgcolor: '#fff',
                 boxShadow: '0 8px 20px -10px rgba(11,27,61,0.25)',
@@ -335,7 +383,7 @@ export default function Layout() {
           <Stack
             direction="row"
             spacing={1}
-            sx={{ ml: { xs: 'auto', sm: 2 }, alignItems: 'center' }}
+            sx={{ ml: { xs: 'auto', sm: 2 }, alignItems: 'center', flexShrink: 0 }}
           >
             {/* Favoritos */}
             <Tooltip title="Favoritos" arrow>
@@ -369,7 +417,7 @@ export default function Layout() {
             </Tooltip>
 
             {/* Carrito */}
-            <Tooltip title="Carrito" arrow>
+            <Tooltip title={cartTooltip} arrow>
               <IconButton
                 component={Link}
                 to="/carrito"
@@ -383,13 +431,24 @@ export default function Layout() {
                   },
                 }}
               >
-                <Badge
-                  badgeContent={cartCount}
-                  color="secondary"
-                  sx={{ '& .MuiBadge-badge': { fontWeight: 700 } }}
+                <Box
+                  component="span"
+                  key={lastAddedId}
+                  sx={{
+                    display: 'inline-flex',
+                    animation: lastAddedId > 0
+                      ? `${cartBump} 0.36s cubic-bezier(0.22, 1, 0.36, 1)`
+                      : 'none',
+                  }}
                 >
-                  <ShoppingBagOutlinedIcon />
-                </Badge>
+                  <Badge
+                    badgeContent={cartCount}
+                    color="secondary"
+                    sx={{ '& .MuiBadge-badge': { fontWeight: 700 } }}
+                  >
+                    <ShoppingBagOutlinedIcon />
+                  </Badge>
+                </Box>
               </IconButton>
             </Tooltip>
           </Stack>
@@ -430,7 +489,8 @@ export default function Layout() {
         <Outlet />
       </Box>
 
-      <ScrollTop />
+      <ScrollTop hide={isXs && toastOpen} />
+      <CartFeedbackToast />
 
       {/* Footer */}
       <Box
@@ -489,30 +549,55 @@ export default function Layout() {
                   fontSize: '0.9rem',
                 }}
               >
-                Innovación electrónica conectada. Módulos y electrónica seleccionada con soporte técnico 24/7 y envíos gratis a partir de $20 USD.
+                Innovación electrónica conectada. Módulos y electrónica seleccionada con precios siempre a tasa BCV, soporte técnico 24/7, envíos todos los días por Zoom, Tealca y MRW (gratis desde $20 USD) y atención Lun–Vie 8:00 a.m. – 5:00 p.m.
               </Typography>
 
               <Stack direction="row" spacing={1.2}>
-                {[FacebookIcon, InstagramIcon, TwitterIcon].map((Icon, i) => (
-                  <IconButton
-                    key={i}
-                    size="small"
-                    sx={{
-                      color: '#fff',
-                      bgcolor: 'rgba(255,255,255,0.06)',
-                      border: '1px solid rgba(255,255,255,0.10)',
-                      width: 40, height: 40,
-                      transition: 'all 0.25s ease',
-                      '&:hover': {
-                        bgcolor: 'secondary.main',
-                        borderColor: 'secondary.main',
-                        transform: 'translateY(-3px)',
-                        boxShadow: '0 8px 20px -8px rgba(0,178,169,0.7)',
-                      },
-                    }}
-                  >
-                    <Icon sx={{ fontSize: 18 }} />
-                  </IconButton>
+                {[
+                  {
+                    label: `Instagram (${STORE_INSTAGRAM_HANDLE})`,
+                    href: STORE_INSTAGRAM_URL,
+                    icon: <InstagramIcon sx={{ fontSize: 18 }} />,
+                    external: true,
+                  },
+                  {
+                    label: 'WhatsApp Cognilink',
+                    href: buildWhatsAppChatUrl('Hola equipo de Cognilink, quisiera hacer una consulta.'),
+                    icon: <WhatsAppIcon sx={{ fontSize: 18 }} />,
+                    external: true,
+                  },
+                  {
+                    label: STORE_EMAIL,
+                    href: `mailto:${STORE_EMAIL}`,
+                    icon: <EmailOutlinedIcon sx={{ fontSize: 18 }} />,
+                    external: false,
+                  },
+                ].map((social) => (
+                  <Tooltip key={social.label} title={social.label} arrow>
+                    <IconButton
+                      component="a"
+                      href={social.href}
+                      aria-label={social.label}
+                      target={social.external ? '_blank' : undefined}
+                      rel={social.external ? 'noopener noreferrer' : undefined}
+                      size="small"
+                      sx={{
+                        color: '#fff',
+                        bgcolor: 'rgba(255,255,255,0.06)',
+                        border: '1px solid rgba(255,255,255,0.10)',
+                        width: 40, height: 40,
+                        transition: 'all 0.25s ease',
+                        '&:hover': {
+                          bgcolor: 'secondary.main',
+                          borderColor: 'secondary.main',
+                          transform: 'translateY(-3px)',
+                          boxShadow: '0 8px 20px -8px rgba(0,178,169,0.7)',
+                        },
+                      }}
+                    >
+                      {social.icon}
+                    </IconButton>
+                  </Tooltip>
                 ))}
               </Stack>
             </Box>
@@ -545,17 +630,19 @@ export default function Layout() {
                 SOPORTE
               </Typography>
               <Stack spacing={1.4}>
-                {['Soporte Técnico', 'Términos y Condiciones', 'Política de Privacidad', 'Devoluciones'].map((t) => (
+                {footerSupportLinks.map((item) => (
                   <Typography
-                    key={t}
+                    key={item.label}
+                    component={Link}
+                    to={item.to}
                     sx={{
                       color: 'rgba(255,255,255,0.68)', fontSize: '0.9rem', fontWeight: 500,
-                      cursor: 'pointer', width: 'fit-content',
+                      textDecoration: 'none', width: 'fit-content',
                       transition: 'all 0.2s',
                       '&:hover': { color: '#fff', transform: 'translateX(3px)' },
                     }}
                   >
-                    {t}
+                    {item.label}
                   </Typography>
                 ))}
               </Stack>
@@ -615,12 +702,22 @@ export default function Layout() {
             </Typography>
 
             <Stack direction="row" spacing={3}>
-              {['Términos', 'Privacidad', 'Cookies'].map((t) => (
-                <Typography key={t} variant="caption" sx={{
-                  color: 'rgba(255,255,255,0.42)', fontSize: '0.78rem', cursor: 'pointer',
-                  transition: 'color 0.2s', '&:hover': { color: '#fff' },
-                }}>
-                  {t}
+              {[
+                { label: 'Términos', to: '/soporte?tema=terminos' },
+                { label: 'Privacidad', to: '/soporte?tema=privacidad' },
+                { label: 'Soporte', to: '/soporte?tema=tecnico' },
+              ].map((t) => (
+                <Typography
+                  key={t.label}
+                  component={Link}
+                  to={t.to}
+                  variant="caption"
+                  sx={{
+                    color: 'rgba(255,255,255,0.42)', fontSize: '0.78rem', textDecoration: 'none',
+                    transition: 'color 0.2s', '&:hover': { color: '#fff' },
+                  }}
+                >
+                  {t.label}
                 </Typography>
               ))}
             </Stack>

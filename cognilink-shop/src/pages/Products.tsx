@@ -7,7 +7,6 @@ import {
   CircularProgress,
 } from '@mui/material';
 import { Link } from 'react-router-dom';
-import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
 import FavoriteBorderIcon from '@mui/icons-material/FavoriteBorder';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined';
@@ -17,7 +16,9 @@ import CloseIcon from '@mui/icons-material/Close';
 import StarIcon from '@mui/icons-material/Star';
 import { useShop } from '../store/ShopContext';
 import type { Product } from '../store/ShopContext';
+import { formatUsd, formatUsdAsBs } from '../lib/bcv';
 import ProductDetailDialog from '../components/ProductDetailDialog';
+import AddToCartButton from '../components/AddToCartButton';
 
 
 /* ═══════════════════ SIDEBAR DE FILTROS ═══════════════════ */
@@ -124,7 +125,7 @@ const FiltersContent = ({
 export default function Products() {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
-  const { products, loading, error, addToCart, toggleFavorite, favorites, cart, searchQuery, setSearchQuery } = useShop();
+  const { products, loading, error, toggleFavorite, favorites, bcvRate, searchQuery, setSearchQuery } = useShop();
   const categoriesList = [...new Set(products.map((product) => product.category))].sort();
   const brandsList = [...new Set(products.map((product) => product.brand).filter(Boolean))].sort();
   const rawMax = Math.max(...products.flatMap((product) => product.price == null ? [] : [product.price]), 10);
@@ -320,9 +321,9 @@ export default function Products() {
                 display: 'grid',
                 gridTemplateColumns: {
                   xs: '1fr',
-                  sm: 'repeat(2, 1fr)',
-                  lg: 'repeat(3, 1fr)',
-                  xl: 'repeat(4, 1fr)',
+                  sm: 'repeat(2, minmax(0, 1fr))',
+                  lg: 'repeat(3, minmax(0, 1fr))',
+                  xl: 'repeat(4, minmax(0, 1fr))',
                 },
                 gap: { xs: 2, md: 3 },
               }}
@@ -335,12 +336,14 @@ export default function Products() {
                     flexDirection: 'column',
                     height: '100%',
                     position: 'relative',
-                    '&:hover': {
-                      transform: 'translateY(-6px)',
-                      boxShadow: '0 24px 48px -20px rgba(11,27,61,0.25)',
-                      borderColor: 'rgba(0,178,169,0.3)',
-                      '& .product-actions': { opacity: 1, transform: 'translateX(0)' },
-                      '& .product-image': { transform: 'scale(1.06)' },
+                    '@media (hover: hover)': {
+                      '&:hover': {
+                        transform: 'translateY(-6px)',
+                        boxShadow: '0 24px 48px -20px rgba(11,27,61,0.25)',
+                        borderColor: 'rgba(0,178,169,0.3)',
+                        '& .product-actions': { opacity: 1, transform: 'translateX(0)' },
+                        '& .product-image': { transform: 'scale(1.06)' },
+                      },
                     },
                   }}
                 >
@@ -379,7 +382,8 @@ export default function Products() {
                         position: 'absolute', top: 12, right: 12, zIndex: 2,
                         opacity: favorites.includes(product.id) ? 1 : 0,
                         transform: favorites.includes(product.id) ? 'translateX(0)' : 'translateX(8px)',
-                        transition: 'all 0.3s ease',
+                        transition: 'opacity 0.25s ease, transform 0.25s ease',
+                        '@media (hover: none)': { opacity: 1, transform: 'translateX(0)' },
                       }}
                     >
                       <IconButton
@@ -471,12 +475,15 @@ export default function Products() {
                     </Typography>
 
                     <Box sx={{ mt: 'auto' }}>
-                      <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.5 }}>
+                      <Stack direction="row" spacing={1} sx={{ alignItems: 'baseline', mb: 0.3 }}>
                         <Typography variant="h6" color="primary.main" sx={{ fontWeight: 800, fontSize: '1.15rem' }}>
-                          {product.price == null ? 'Precio por confirmar' : `$${product.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                          {product.price == null ? 'Precio por confirmar' : formatUsd(product.price)}
                         </Typography>
                         {product.price != null && <Typography sx={{ fontSize: '0.7rem', fontWeight: 700, color: 'secondary.main' }}>USD</Typography>}
                       </Stack>
+                      <Typography variant="caption" sx={{ display: 'block', color: 'secondary.dark', fontWeight: 700 }}>
+                        {product.price != null && bcvRate ? `≈ ${formatUsdAsBs(product.price, bcvRate.valor)}` : 'Precios a tasa BCV'}
+                      </Typography>
                     </Box>
                   </CardContent>
 
@@ -486,29 +493,11 @@ export default function Products() {
                       variant="outlined"
                       size="small"
                       onClick={() => setSelectedProduct(product)}
-                      sx={{ py: 1, fontWeight: 700, borderRadius: 2, flexShrink: 0 }}
+                      sx={{ px: 1.5, py: 1, fontWeight: 700, borderRadius: 2.2, flexShrink: 0, whiteSpace: 'nowrap' }}
                     >
                       Detalle
                     </Button>
-                    <Button
-                      fullWidth
-                      variant="contained"
-                      color="secondary"
-                      size="small"
-                      startIcon={<ShoppingCartIcon sx={{ fontSize: 18 }} />}
-                      sx={{
-                        py: 1, fontWeight: 800, borderRadius: 2,
-                        fontSize: '0.78rem', whiteSpace: 'nowrap',
-                      }}
-                      onClick={() => addToCart(product.id)}
-                      disabled={product.stock != null && product.stock <= 0}
-                    >
-                      {(() => {
-                        if (product.stock != null && product.stock <= 0) return 'Agotado';
-                        const qty = cart.find((e) => e.productId === product.id)?.qty ?? 0;
-                        return qty > 0 ? `En orden (${qty})` : 'Agregar';
-                      })()}
-                    </Button>
+                    <AddToCartButton product={product} fullWidth />
                   </CardActions>
                 </Card>
               ))}
