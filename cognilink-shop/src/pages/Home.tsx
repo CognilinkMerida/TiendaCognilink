@@ -23,7 +23,7 @@ import { useShop } from '../store/ShopContext';
 import type { Product } from '../store/ShopContext';
 import ProductDetailDialog from '../components/ProductDetailDialog';
 
-const HERO_BADGES = ['Envío gratis desde $20', 'Garantía 12 meses', 'Soporte 24/7'];
+const HERO_BADGES = ['Envío gratis desde $20', 'Equipos verificados', 'Soporte 24/7'];
 
 /* ═══════════════════ HERO ═══════════════════ */
 const HeroCarousel = ({
@@ -492,8 +492,8 @@ const ProductGrid = ({
 const TrustBadges = () => {
   const items = [
     { icon: <LocalShippingIcon />, title: 'Envío Gratis desde $20', desc: 'Envío sin costo adicional en compras a partir de $20 USD.' },
-    { icon: <VerifiedIcon />, title: 'Calidad Garantizada', desc: 'Hardware de las marcas líderes mundiales.' },
-    { icon: <SupportAgentIcon />, title: 'Soporte Técnico', desc: 'Te asesoramos 24/7 sin compromiso.' },
+    { icon: <VerifiedIcon />, title: 'Equipos Verificados', desc: 'Módulos y componentes revisados antes de entregar.' },
+    { icon: <SupportAgentIcon />, title: 'Soporte Técnico 24/7', desc: 'Te asesoramos 24/7 sin compromiso.' },
   ];
 
   return (

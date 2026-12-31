@@ -489,7 +489,7 @@ export default function Layout() {
                   fontSize: '0.9rem',
                 }}
               >
-                Innovación electrónica conectada. Hardware de última generación con garantía oficial y envíos gratis a partir de $20 USD.
+                Innovación electrónica conectada. Módulos y electrónica seleccionada con soporte técnico 24/7 y envíos gratis a partir de $20 USD.
               </Typography>
 
               <Stack direction="row" spacing={1.2}>

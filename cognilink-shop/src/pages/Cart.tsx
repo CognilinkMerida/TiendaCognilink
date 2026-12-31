@@ -642,7 +642,7 @@ export default function Cart() {
         {[
           { icon: <WhatsAppIcon />, title: 'Atención directa', desc: 'Confirmamos stock y pago al instante' },
           { icon: <LocalShippingIcon />, title: 'Envíos gratis desde $20', desc: 'Envío sin costo desde $20 USD o entregas personales' },
-          { icon: <VerifiedIcon />, title: 'Equipos verificados', desc: 'Hardware probado y garantizado' },
+          { icon: <VerifiedIcon />, title: 'Equipos verificados', desc: 'Revisados antes de cada entrega' },
           { icon: <SupportAgentIcon />, title: 'Asesoría técnica', desc: 'Resolvemos dudas antes de pagar' },
         ].map((p) => (
           <Stack key={p.title} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
